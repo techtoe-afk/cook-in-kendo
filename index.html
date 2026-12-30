@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ねこシェフのトントン野菜スープ（MediaPipe版）</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body {
+    margin: 0;
+    padding: 0;
+    background: #fff3e0;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", sans-serif;
+    overflow: hidden;
+    touch-action: manipulation;
+    width: 100vw;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #hud {
+    height: 52px;
+    min-height: 48px;
+    background: #ffab40;
+    color: #fff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 12px;
+    font-size: clamp(13px, 2.2vw, 17px);
+    font-weight: bold;
+    box-shadow: 0 4px 0 #f57c00;
+    z-index: 10;
+    gap: 8px;
+  }
+  .badge {
+    background: rgba(255,255,255,0.25);
+    padding: 4px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+  }
+  .hud-btn {
+    background: #fff;
+    color: #e65100;
+    border: none;
+    border-radius: 16px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  #kitchen {
+    flex: 1;
+    position: relative;
+    background: linear-gradient(180deg, #ffe0b2 0%, #fff8e1 65%, #d7ccc8 65%, #bcaaa4 100%);
+    overflow: hidden;
+  }
+
+  #chef {
+    position: absolute;
+    left: 16px;
+    top: 10px;
+    font-size: clamp(44px, 9vh, 64px);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: transform 0.08s ease;
+  }
+  #chef.chop { transform: translateY(14px) scale(1.1); }
+  #chef-bubble {
+    font-size: clamp(12px, 2.2vh, 15px);
+    background: #fff;
+    color: #5d4037;
+    padding: 5px 10px;
+    border-radius: 16px;
+    border: 3px solid #ff9800;
+    font-weight: bold;
+  }
+
+  #cam-box {
+    position: absolute;
+    right: 12px;
+    top: 8px;
+    width: clamp(128px, 22vw, 168px);
+    background: rgba(62, 39, 35, 0.85);
+    border: 3px solid #ff9800;
+    border-radius: 14px;
+    padding: 5px;
+    z-index: 20;
+    color: #fff;
+    font-size: 10px;
+  }
+  #cam-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #212121;
+  }
+  #cam-video, #cam-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+  }
+  #cam-canvas { pointer-events: none; }
+  #cam-status {
+    margin-top: 3px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #sens-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 3px;
+  }
+  #sens-row input { width: 100%; }
+
+  #lane {
+    position: absolute;
+    bottom: 18%;
+    left: 0;
+    width: 100%;
+    height: clamp(78px, 20vh, 106px);
+    background: #4e342e;
+    border-top: 6px solid #8d6e63;
+    border-bottom: 6px solid #8d6e63;
+    box-shadow: inset 0 6px 12px rgba(0,0,0,0.4);
+  }
+  #hit-zone {
+    position: absolute;
+    left: 15%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: clamp(58px, 14vh, 82px);
+    height: clamp(58px, 14vh, 82px);
+    border-radius: 50%;
+    border: 5px solid #fff;
+    background: rgba(255, 255, 255, 0.2);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: clamp(26px, 6vh, 36px);
+    transition: transform 0.08s ease, background 0.08s ease;
+  }
+  #hit-zone.active {
+    transform: translate(-50%, -50%) scale(1.18);
+    background: rgba(255, 235, 59, 0.55);
+  }
+  .note {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: clamp(50px, 12vh, 70px);
+    height: clamp(50px, 12vh, 70px);
+    border-radius: 50%;
+    background: #fff;
+    border: 5px solid #ff5722;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: clamp(24px, 6vh, 38px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+  }
+  .note.potato { border-color: #fbc02d; }
+  .note.broccoli { border-color: #4caf50; }
+
+  #judge-text {
+    position: absolute;
+    left: 15%;
+    bottom: calc(18% + clamp(90px, 23vh, 120px));
+    transform: translateX(-50%);
+    font-size: clamp(22px, 5.5vh, 32px);
+    font-weight: 900;
+    text-shadow: 2px 2px 0 #fff, -2px -2px 0 #fff, 2px -2px 0 #fff, -2px 2px 0 #fff;
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.1s ease, opacity 0.2s ease;
+  }
+  .great { color: #ff3d00; }
+  .good { color: #00b0ff; }
+  .bad { color: #757575; }
+  .miss { color: #8d6e63; }
+
+  #tap-hint {
+    position: absolute;
+    bottom: 4%;
+    width: 100%;
+    text-align: center;
+    color: #5d4037;
+    font-weight: bold;
+    font-size: clamp(12px, 2.6vh, 15px);
+  }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(62, 39, 35, 0.85);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 100;
+    padding: 10px 14px;
+    overflow-y: auto;
+  }
+  .card {
+    background: #fff8e1;
+    border: 5px solid #ff9800;
+    border-radius: 24px;
+    padding: 14px 20px;
+    text-align: center;
+    max-width: 720px;
+    width: 100%;
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+  }
+  .card h1 { margin: 0 0 4px; color: #e65100; font-size: clamp(18px, 4.2vh, 24px); line-height: 1.2; }
+  .card p { margin: 4px 0; color: #5d4037; font-size: clamp(12px, 2.8vh, 15px); line-height: 1.35; }
+  .btn {
+    margin-top: 10px;
+    background: #ff5722;
+    color: #fff;
+    border: none;
+    padding: 10px 28px;
+    font-size: clamp(16px, 3.8vh, 20px);
+    font-weight: bold;
+    border-radius: 40px;
+    box-shadow: 0 5px 0 #bf360c;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #bf360c; }
+  .recipe-box {
+    background: #fff;
+    border: 3px dashed #ff9800;
+    border-radius: 14px;
+    padding: 8px 12px;
+    margin: 8px 0;
+    text-align: left;
+    font-size: clamp(11px, 2.4vh, 13px);
+    line-height: 1.35;
+    color: #4e342e;
+  }
+  .result-grid {
+    display: flex;
+    justify-content: space-around;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0;
+    font-weight: bold;
+    font-size: clamp(12px, 2.8vh, 15px);
+  }
+  .hidden { display: none !important; }
+
+  @media (orientation: landscape) and (max-height: 520px) {
+    .result-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+    }
+    .result-emoji { font-size: 28px !important; margin: 0 !important; }
+    .recipe-box { margin: 6px 0; padding: 6px 10px; }
+    .btn { margin-top: 6px; padding: 8px 24px; }
+  }
+</style>
+</head>
+<body>
+
+  <div id="hud">
+    <div class="badge">🐱 トントン野菜スープ</div>
+    <div>スコア: <span id="score">0</span></div>
+    <div>コンボ: <span id="combo">0</span></div>
+    <button class="hud-btn" id="cam-toggle-btn" type="button">📷 カメラON</button>
+  </div>
+
+  <div id="kitchen">
+    <div id="chef">
+      <span id="chef-emoji">🐱</span>
+      <div id="chef-bubble">トントン切ろう！</div>
+    </div>
+
+    <div id="cam-box">
+      <div id="cam-wrap">
+        <video id="cam-video" playsinline muted></video>
+        <canvas id="cam-canvas"></canvas>
+      </div>
+      <div id="cam-status">カメラ停止中（タップ可）</div>
+      <div id="sens-row">
+        <span>感度</span>
+        <input id="sens-range" type="range" min="0.06" max="0.28" step="0.01" value="0.13">
+      </div>
+    </div>
+
+    <div id="judge-text">GREAT!</div>
+
+    <div id="lane">
+      <div id="hit-zone">🔪</div>
+    </div>
+
+    <div id="tap-hint">うでを 振り下ろすか 画面を タップ！（PCはスペースキー）</div>
+  </div>
+
+  <div id="start-screen" class="overlay">
+    <div class="card">
+      <h1>🍲 ねこシェフのトントン野菜スープ</h1>
+      <p>野菜が <b>🔪</b> にきたら、<b>うでを振り下ろす</b>かタップ！</p>
+      <p style="font-size:12px; color:#8d6e63;">※HTTPSまたはlocalhostでカメラが動きます</p>
+      <button class="btn" id="start-btn">🍳 りょうりスタート！</button>
+    </div>
+  </div>
+
+  <div id="result-screen" class="overlay hidden">
+    <div class="card">
+      <div class="result-top">
+        <div>
+          <h1>✨ レシピゲット！ ✨</h1>
+          <div style="font-size:clamp(18px, 4vh, 24px); font-weight:900; color:#e65100;">
+            スコア：<span id="final-score">0</span> てん
+          </div>
+        </div>
+        <div class="result-emoji" style="font-size:34px; margin:4px 0;">🍲🐱🥕🥔🥦</div>
+      </div>
+      <div class="result-grid">
+        <span class="great">GREAT: <span id="cnt-great">0</span></span>
+        <span class="good">GOOD: <span id="cnt-good">0</span></span>
+        <span class="bad">BAD: <span id="cnt-bad">0</span></span>
+        <span class="miss">MISS: <span id="cnt-miss">0</span></span>
+      </div>
+      <div class="recipe-box">
+        <b>📜 トントン野菜スープのレシピ</b><br>
+        ・にんじん / じゃがいも / ブロッコリー … 好きなだけ／コンソメスープ … 1ぱい
+      </div>
+      <button class="btn" id="retry-btn">もう一回あそぶ</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const BPM = 100;
+  const BEAT_SEC = 60 / BPM;
+  const NOTE_SPEED = 2.0;
+  const GREAT_WINDOW = 0.14;
+  const GOOD_WINDOW = 0.28;
+  const ACTION_COOLDOWN_MS = 200;
+
+  const VEGES = [
+    { icon: '🥕', cls: 'carrot' },
+    { icon: '🥔', cls: 'potato' },
+    { icon: '🥦', cls: 'broccoli' }
+  ];
+  const CHART_BEATS = [
+    4, 6, 8, 10,
+    12, 13, 14, 16,
+    18, 20, 22, 23, 24,
+    26, 27, 28, 30, 31, 32
+  ];
+  const SONG_END_TIME = 35 * BEAT_SEC;
+
+  const laneEl = document.getElementById('lane');
+  const hitZoneEl = document.getElementById('hit-zone');
+  const chefEl = document.getElementById('chef');
+  const bubbleEl = document.getElementById('chef-bubble');
+  const judgeTextEl = document.getElementById('judge-text');
+  const scoreEl = document.getElementById('score');
+  const comboEl = document.getElementById('combo');
+  const startScreen = document.getElementById('start-screen');
+  const resultScreen = document.getElementById('result-screen');
+
+  let audioCtx = null;
+  let isPlaying = false;
+  let startTime = 0;
+  let nextBeatIdx = 0;
+  let notes = [];
+  let score = 0;
+  let combo = 0;
+  let counts = { GREAT: 0, GOOD: 0, BAD: 0, MISS: 0 };
+  let animId = null;
+  let lastActionAt = 0;
+  let judgeTimeoutId = null;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playTone(freq, duration, type = 'triangle', volume = 0.15, when = undefined) {
+    if (!audioCtx) return;
+    const t = when ?? audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + duration);
+  }
+
+  function playChopSound(judge) {
+    if (!audioCtx) return;
+    if (judge === 'GREAT') {
+      playTone(660, 0.08, 'sine', 0.25);
+      playTone(880, 0.12, 'triangle', 0.2, audioCtx.currentTime + 0.05);
+    } else if (judge === 'GOOD') {
+      playTone(440, 0.1, 'triangle', 0.2);
+    } else if (judge === 'BAD') {
+      playTone(220, 0.1, 'square', 0.1);
+    } else {
+      playTone(150, 0.15, 'sawtooth', 0.12);
+    }
+  }
+
+  function startGame() {
+    if (animId) {
+      cancelAnimationFrame(animId);
+      animId = null;
+    }
+    ensureAudio();
+    startScreen.classList.add('hidden');
+    resultScreen.classList.add('hidden');
+
+    document.querySelectorAll('.note').forEach(n => n.remove());
+    notes = [];
+    score = 0;
+    combo = 0;
+    counts = { GREAT: 0, GOOD: 0, BAD: 0, MISS: 0 };
+    nextBeatIdx = 0;
+    lastActionAt = 0;
+    scoreEl.textContent = '0';
+    comboEl.textContent = '0';
+    bubbleEl.textContent = 'トントン切ろう！';
+
+    CHART_BEATS.forEach((beat, i) => {
+      const veg = VEGES[i % VEGES.length];
+      const el = document.createElement('div');
+      el.className = `note ${veg.cls}`;
+      el.textContent = veg.icon;
+      el.style.left = '120%';
+      laneEl.appendChild(el);
+      notes.push({ time: beat * BEAT_SEC, el, judged: false });
+    });
+
+    startTime = audioCtx.currentTime + 0.1;
+    isPlaying = true;
+    animId = requestAnimationFrame(loop);
+  }
+
+  function showJudge(type) {
+    counts[type]++;
+    judgeTextEl.textContent = type === 'GREAT' ? 'GREAT!' : type;
+    judgeTextEl.className = type.toLowerCase();
+    judgeTextEl.style.opacity = '1';
+    judgeTextEl.style.transform = 'translateX(-50%) scale(1.25)';
+
+    if (type === 'GREAT') {
+      score += 100;
+      combo++;
+      bubbleEl.textContent = 'ニャイス！';
+    } else if (type === 'GOOD') {
+      score += 50;
+      combo++;
+      bubbleEl.textContent = 'いい感じ！';
+    } else if (type === 'BAD') {
+      combo = 0;
+      bubbleEl.textContent = 'おしい！';
+    } else {
+      combo = 0;
+      bubbleEl.textContent = '通りすぎた！';
+    }
+
+    scoreEl.textContent = score;
+    comboEl.textContent = combo;
+    playChopSound(type);
+
+    if (judgeTimeoutId) clearTimeout(judgeTimeoutId);
+    judgeTimeoutId = setTimeout(() => {
+      judgeTextEl.style.opacity = '0';
+      judgeTextEl.style.transform = 'translateX(-50%) scale(1)';
+    }, 350);
+  }
+
+  function handleAction(meta = {}) {
+    if (!isPlaying) return;
+    const nowMs = performance.now();
+    if (nowMs - lastActionAt < ACTION_COOLDOWN_MS) return;
+    lastActionAt = nowMs;
+
+    const now = audioCtx.currentTime - startTime;
+
+    hitZoneEl.classList.add('active');
+    chefEl.classList.add('chop');
+    setTimeout(() => {
+      hitZoneEl.classList.remove('active');
+      chefEl.classList.remove('chop');
+    }, 90);
+
+    let target = null;
+    let minDiff = Infinity;
+    for (const n of notes) {
+      if (n.judged) continue;
+      const diff = Math.abs(n.time - now);
+      if (diff <= GOOD_WINDOW && diff < minDiff) {
+        minDiff = diff;
+        target = n;
+      }
+    }
+    if (!target) return;
+
+    target.judged = true;
+    target.el.remove();
+
+    if (minDiff <= GREAT_WINDOW) {
+      showJudge('GREAT');
+    } else {
+      showJudge('GOOD');
+    }
+  }
+
+  window.triggerChefAction = (meta) => handleAction(meta);
+  window.addEventListener('chef-action', (e) => handleAction(e.detail || {}));
+
+  function loop() {
+    if (!isPlaying) return;
+    const now = audioCtx.currentTime - startTime;
+
+    while (nextBeatIdx * BEAT_SEC <= now && nextBeatIdx < 34) {
+      const b = nextBeatIdx;
+      playTone(b % 2 === 0 ? 180 : 320, 0.06, 'triangle', 0.12);
+      const melody = [523, 587, 659, 523, 659, 784, 659, 587];
+      if (b >= 4) playTone(melody[b % melody.length], 0.18, 'sine', 0.08);
+      nextBeatIdx++;
+    }
+
+    const laneWidth = laneEl.clientWidth;
+    const hitX = laneWidth * 0.15;
+    const startX = laneWidth * 1.05;
+
+    for (const n of notes) {
+      if (n.judged) continue;
+      const remaining = n.time - now;
+      const ratio = remaining / NOTE_SPEED;
+      const x = hitX + (startX - hitX) * ratio;
+      n.el.style.left = `${x}px`;
+
+      if (remaining < -GOOD_WINDOW) {
+        n.judged = true;
+        n.el.remove();
+        showJudge('MISS');
+      }
+    }
+
+    if (now >= SONG_END_TIME) {
+      isPlaying = false;
+      animId = null;
+      document.getElementById('final-score').textContent = score;
+      document.getElementById('cnt-great').textContent = counts.GREAT;
+      document.getElementById('cnt-good').textContent = counts.GOOD;
+      document.getElementById('cnt-bad').textContent = counts.BAD;
+      document.getElementById('cnt-miss').textContent = counts.MISS;
+      resultScreen.classList.remove('hidden');
+      playTone(523, 0.15, 'triangle', 0.2);
+      playTone(659, 0.15, 'triangle', 0.2, audioCtx.currentTime + 0.12);
+      playTone(784, 0.35, 'triangle', 0.25, audioCtx.currentTime + 0.24);
+      return;
+    }
+
+    animId = requestAnimationFrame(loop);
+  }
+
+  document.getElementById('start-btn').addEventListener('click', startGame);
+  document.getElementById('retry-btn').addEventListener('click', startGame);
+
+  document.getElementById('kitchen').addEventListener('pointerdown', (e) => {
+    if (e.target.closest('#cam-box') || e.target.closest('#hud')) return;
+    e.preventDefault();
+    handleAction({ source: 'pointer' });
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      handleAction({ source: 'keyboard' });
+    }
+  });
+})();
+</script>
+
+<script type="module">
+  import { PoseLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm';
+
+  const toggleBtn = document.getElementById('cam-toggle-btn');
+  const videoEl = document.getElementById('cam-video');
+  const canvasEl = document.getElementById('cam-canvas');
+  const statusEl = document.getElementById('cam-status');
+  const sensEl = document.getElementById('sens-range');
+  const ctx = canvasEl.getContext('2d');
+
+  let landmarker = null;
+  let stream = null;
+  let camRunning = false;
+  let camRafId = null;
+  let lastVideoTime = -1;
+  let prevWrists = { leftY: null, rightY: null, t: 0 };
+
+  async function initLandmarker() {
+    if (landmarker) return;
+    statusEl.textContent = 'AIモデル読み込み中...';
+    const vision = await FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+    );
+    landmarker = await PoseLandmarker.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+        delegate: 'GPU'
+      },
+      runningMode: 'VIDEO',
+      numPoses: 1
+    });
+  }
+
+  function drawPoints(landmarks) {
+    canvasEl.width = videoEl.videoWidth || 320;
+    canvasEl.height = videoEl.videoHeight || 240;
+    ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    if (!landmarks || !landmarks.length) return;
+
+    const pts = landmarks[0];
+    const indices = [11, 12, 13, 14, 15, 16];
+    for (const idx of indices) {
+      const p = pts[idx];
+      if (!p) continue;
+      ctx.beginPath();
+      ctx.arc(p.x * canvasEl.width, p.y * canvasEl.height, 6, 0, Math.PI * 2);
+      ctx.fillStyle = (idx === 15 || idx === 16) ? '#ffeb3b' : '#4fc3f7';
+      ctx.fill();
+    }
+  }
+
+  function detectSwingDown(landmarks, nowMs) {
+    if (!landmarks || !landmarks.length) return;
+    const pts = landmarks[0];
+    const lw = pts[15];
+    const rw = pts[16];
+    const threshold = parseFloat(sensEl.value) || 0.13;
+
+    const dtSec = prevWrists.t ? Math.max((nowMs - prevWrists.t) / 1000, 0.016) : 0.033;
+    let maxDownSpeed = 0;
+
+    if (lw && (lw.visibility ?? 1) > 0.4 && prevWrists.leftY !== null) {
+      const dy = lw.y - prevWrists.leftY;
+      if (dy > threshold) maxDownSpeed = Math.max(maxDownSpeed, dy / dtSec);
+    }
+    if (rw && (rw.visibility ?? 1) > 0.4 && prevWrists.rightY !== null) {
+      const dy = rw.y - prevWrists.rightY;
+      if (dy > threshold) maxDownSpeed = Math.max(maxDownSpeed, dy / dtSec);
+    }
+
+    prevWrists = { leftY: lw ? lw.y : null, rightY: rw ? rw.y : null, t: nowMs };
+
+    if (maxDownSpeed > 0 && typeof window.triggerChefAction === 'function') {
+      const formScore = Math.min(1, maxDownSpeed / 4.0);
+      window.triggerChefAction({ source: 'mediapipe', formScore });
+    }
+  }
+
+  function detectLoop() {
+    if (!camRunning) return;
+    if (videoEl.readyState >= 2 && videoEl.currentTime !== lastVideoTime && landmarker) {
+      lastVideoTime = videoEl.currentTime;
+      const nowMs = performance.now();
+      const result = landmarker.detectForVideo(videoEl, nowMs);
+      drawPoints(result.landmarks);
+      detectSwingDown(result.landmarks, nowMs);
+    }
+    camRafId = requestAnimationFrame(detectLoop);
+  }
+
+  async function startCamera() {
+    try {
+      await initLandmarker();
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+        audio: false
+      });
+      videoEl.srcObject = stream;
+      await videoEl.play();
+      prevWrists = { leftY: null, rightY: null, t: performance.now() };
+      camRunning = true;
+      toggleBtn.textContent = '📷 カメラOFF';
+      statusEl.textContent = '振り下ろし判定中！';
+      camRafId = requestAnimationFrame(detectLoop);
+    } catch (err) {
+      statusEl.textContent = 'カメラ起動失敗（タップで遊べます）';
+      console.error(err);
+    }
+  }
+
+  function stopCamera() {
+    camRunning = false;
+    if (camRafId) cancelAnimationFrame(camRafId);
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+    }
+    ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    toggleBtn.textContent = '📷 カメラON';
+    statusEl.textContent = 'カメラ停止中（タップ可）';
+  }
+
+  toggleBtn.addEventListener('click', () => {
+    if (camRunning) stopCamera();
+    else startCamera();
+  });
+</script>
+</body>
+</html>
